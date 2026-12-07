@@ -1,0 +1,16 @@
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .zone-qr,
+  .zone-qr * {
+    visibility: visible;
+  }
+  .zone-qr {
+    position: absolute;
+    left: 0;
+    top: 0;
+    padding: 16px;
+    text-align: center;
+  }
+}

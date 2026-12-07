@@ -12,3 +12,10 @@ db.version(2).stores({
   entries: '++id, objectId, kind, recordedAt',
   events: '++id, objectId, kind, datePrevue, statut',
 })
+
+db.version(3).stores({
+  objects: '++id, type, categorie, nom',
+  entries: '++id, objectId, kind, recordedAt',
+  events: '++id, objectId, kind, datePrevue, statut',
+  portees: '++id, mereId',
+})
