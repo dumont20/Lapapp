@@ -1,16 +1,136 @@
+:root {
+  --vert: #15803d;
+  --vert-fonce: #166534;
+  --texte: #1f2937;
+}
+
 body {
   margin: 0;
   font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  font-weight: 400;
+  color: var(--texte);
+  background-color: #14532d;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.35)),
+    url('/fond.jpg') center / cover no-repeat;
+}
+
+#root {
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+#root > div {
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+
+h1 {
+  font-size: 1.7rem;
+  font-weight: 600;
+  color: #14532d;
+  margin: 0 0 12px;
+}
+
+h2 {
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--vert-fonce);
+  border-bottom: 1px solid #d1d5db;
+  padding-bottom: 6px;
+  margin: 24px 0 12px;
+}
+
+p {
+  margin: 6px 0;
 }
 
 input,
-select,
-button {
-  margin: 4px;
-  padding: 8px;
+select {
+  margin: 4px 4px 4px 0;
+  padding: 9px 10px;
   font-size: 16px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--texte);
+}
+
+input:focus,
+select:focus {
+  outline: 2px solid var(--vert);
+  border-color: var(--vert);
+}
+
+button {
+  margin: 4px 4px 4px 0;
+  padding: 9px 14px;
+  font-size: 15px;
+  font-weight: 500;
+  color: #fff;
+  background: var(--vert);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--vert-fonce);
+}
+
+ul {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
 }
 
 li {
-  margin: 8px 0;
+  padding: 8px 0;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.ligne {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-danger {
+  background: #b91c1c;
+}
+
+.btn-danger:hover {
+  background: #991b1b;
+}
+
+.btn-secondaire {
+  background: #fff;
+  color: var(--vert-fonce);
+  border: 1px solid var(--vert);
+}
+
+.btn-secondaire:hover {
+  background: #f0fdf4;
+}
+
+.btn-animal {
+  background: transparent;
+  color: var(--texte);
+  text-align: left;
+  padding: 6px 0;
+  font-size: 16px;
+}
+
+.btn-animal:hover {
+  background: transparent;
+  color: var(--vert);
 }

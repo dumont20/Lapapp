@@ -7,6 +7,9 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,png,svg,jpg,jpeg,webp}'],
+      },
       manifest: {
         name: 'Lapapp',
         short_name: 'Lapapp',

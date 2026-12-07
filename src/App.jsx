@@ -111,8 +111,10 @@ function Fiche({ id, onRetour }) {
 
   return (
     <div>
-      <button onClick={onRetour}>← Retour</button>
-      <h1>{objet.nom}</h1>
+      <button className="btn-secondaire" onClick={onRetour}>
+        ← Retour
+      </button>
+      <h1 style={{ marginTop: 12 }}>{objet.nom}</h1>
       <p>
         {objet.type}
         {objet.categorie && ` – ${objet.categorie}`}
@@ -136,7 +138,7 @@ function Fiche({ id, onRetour }) {
               <XAxis dataKey="date" />
               <YAxis domain={['auto', 'auto']} unit=" kg" />
               <Tooltip />
-              <Line type="monotone" dataKey="poids" stroke="#25eb88" />
+              <Line type="monotone" dataKey="poids" stroke="#15803d" />
             </LineChart>
           </ResponsiveContainer>
         </div>
@@ -144,9 +146,16 @@ function Fiche({ id, onRetour }) {
 
       <ul>
         {pesees?.map((p) => (
-          <li key={p.id}>
-            {formatDate(p.recordedAt)} : <strong>{p.valeurNum} kg</strong>{' '}
-            <button onClick={() => supprimerPesee(p.id)}>Supprimer</button>
+          <li key={p.id} className="ligne">
+            <span>
+              {formatDate(p.recordedAt)} : <strong>{p.valeurNum} kg</strong>
+            </span>
+            <button
+              className="btn-danger"
+              onClick={() => supprimerPesee(p.id)}
+            >
+              Supprimer
+            </button>
           </li>
         ))}
       </ul>
@@ -169,15 +178,22 @@ function Fiche({ id, onRetour }) {
 
       <ul>
         {evenements?.map((ev) => (
-          <li key={ev.id}>
-            {formatJour(ev.datePrevue)} : <strong>{ev.kind}</strong> (
-            {ev.statut}){' '}
-            {ev.statut === 'à faire' && (
-              <button onClick={() => terminerEvenement(ev.id)}>Fait</button>
-            )}{' '}
-            <button onClick={() => supprimerEvenement(ev.id)}>
-              Supprimer
-            </button>
+          <li key={ev.id} className="ligne">
+            <span>
+              {formatJour(ev.datePrevue)} : <strong>{ev.kind}</strong> (
+              {ev.statut})
+            </span>
+            <span>
+              {ev.statut === 'à faire' && (
+                <button onClick={() => terminerEvenement(ev.id)}>Fait</button>
+              )}
+              <button
+                className="btn-danger"
+                onClick={() => supprimerEvenement(ev.id)}
+              >
+                Supprimer
+              </button>
+            </span>
           </li>
         ))}
       </ul>
@@ -193,6 +209,7 @@ export default function App() {
   const [selection, setSelection] = useState(null)
 
   const objets = useLiveQuery(() => db.objects.toArray(), [])
+
   const aujourdhui = new Date().toLocaleDateString('en-CA')
 
   const aFaire = useLiveQuery(async () => {
@@ -213,7 +230,7 @@ export default function App() {
       .sort((a, b) => a.datePrevue.localeCompare(b.datePrevue))
   }, [])
 
-    const alertes = useLiveQuery(async () => {
+  const alertes = useLiveQuery(async () => {
     const objs = await db.objects.toArray()
     const res = []
     for (const o of objs) {
@@ -246,6 +263,7 @@ export default function App() {
     }
     return res
   }, [])
+
   async function ajouter(e) {
     e.preventDefault()
     if (!nom.trim()) return
@@ -272,8 +290,9 @@ export default function App() {
       ) : (
         <>
           <h1>Mes animaux</h1>
+
           <h2>À faire</h2>
-                    {alertes?.map((a) => (
+          {alertes?.map((a) => (
             <p key={a.id} style={{ color: '#b91c1c' }}>
               ⚠️ <strong>{a.nom}</strong> ({a.type}
               {a.categorie && ` – ${a.categorie}`}) : perte de poids,{' '}
@@ -289,13 +308,16 @@ export default function App() {
             {aFaire?.map((ev) => (
               <li
                 key={ev.id}
+                className="ligne"
                 style={{
                   color: ev.datePrevue < aujourdhui ? '#b91c1c' : 'inherit',
                 }}
               >
-                {formatJour(ev.datePrevue)} : <strong>{ev.kind}</strong> –{' '}
-                {ev.nom}
-                {ev.datePrevue < aujourdhui && ' (en retard)'}{' '}
+                <span>
+                  {formatJour(ev.datePrevue)} : <strong>{ev.kind}</strong> –{' '}
+                  {ev.nom}
+                  {ev.datePrevue < aujourdhui && ' (en retard)'}
+                </span>
                 <button
                   onClick={() =>
                     db.events.update(ev.id, {
@@ -309,6 +331,8 @@ export default function App() {
               </li>
             ))}
           </ul>
+
+          <h2>Ajouter un animal</h2>
           <form onSubmit={ajouter}>
             <input
               placeholder="Nom ou numéro"
@@ -328,17 +352,21 @@ export default function App() {
             <button type="submit">Ajouter</button>
           </form>
 
+          <h2>Liste</h2>
           <ul>
             {objets?.map((o) => (
-              <li key={o.id}>
-                <button onClick={() => setSelection(o.id)}>
+              <li key={o.id} className="ligne">
+                <button className="btn-animal" onClick={() => setSelection(o.id)}>
                   {o.nom} – {o.type}
                   {o.categorie && ` – ${o.categorie}`}
-                </button>{' '}
-                <button onClick={() => supprimer(o.id)}>Supprimer</button>
+                </button>
+                <button className="btn-danger" onClick={() => supprimer(o.id)}>
+                  Supprimer
+                </button>
               </li>
             ))}
           </ul>
+          {objets?.length === 0 && <p>Aucun animal enregistré.</p>}
         </>
       )}
     </div>
