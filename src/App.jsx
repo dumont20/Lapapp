@@ -11,10 +11,17 @@ import {
   ResponsiveContainer,
 } from 'recharts'
 import { db } from './db'
-import { GROUPES, SEXES } from './especes'
+import { GROUPES, SEXES, REGLES } from './especes'
 import './impression.css'
 
-const EVENEMENTS = ['Vaccination', 'Sevrage', 'Saillie', 'Mise bas', 'Autre']
+const EVENEMENTS = [
+  'Vaccination',
+  'Sevrage',
+  'Saillie',
+  'Mise bas',
+  'Palpation',
+  'Autre',
+]
 
 function formatDate(iso) {
   return new Date(iso).toLocaleString('fr-FR', {
@@ -27,11 +34,52 @@ function formatJour(jour) {
   return new Date(jour + 'T12:00:00').toLocaleDateString('fr-FR')
 }
 
+function ajouterJours(jour, n) {
+  const d = new Date(jour + 'T12:00:00')
+  d.setDate(d.getDate() + n)
+  return d.toLocaleDateString('en-CA')
+}
+
 function statsPortee(p) {
   const morts = (p.morts || []).reduce((somme, m) => somme + m.nombre, 0)
   const vivants = p.nes - morts
   const taux = p.nes ? Math.round((morts / p.nes) * 1000) / 10 : 0
   return { morts, vivants, taux }
+}
+
+function relation(a, b, objets) {
+  if (!a || !b) return null
+  if (
+    a.mereId === b.id ||
+    a.pereId === b.id ||
+    b.mereId === a.id ||
+    b.pereId === a.id
+  ) {
+    return 'parent / enfant'
+  }
+  if (a.porteeId && a.porteeId === b.porteeId) {
+    return 'frère / sœur (même portée)'
+  }
+  const memeMere = a.mereId && a.mereId === b.mereId
+  const memePere = a.pereId && a.pereId === b.pereId
+  if (memeMere && memePere) return 'frère / sœur'
+  if (memeMere || memePere) return 'demi-frère / demi-sœur'
+  const parentsDe = (x) =>
+    [x.mereId, x.pereId]
+      .filter(Boolean)
+      .map((i) => objets.find((o) => o.id === i))
+      .filter(Boolean)
+  const grandsParentsDe = (x) =>
+    parentsDe(x)
+      .flatMap((p) => [p.mereId, p.pereId])
+      .filter(Boolean)
+  if (
+    grandsParentsDe(a).includes(b.id) ||
+    grandsParentsDe(b).includes(a.id)
+  ) {
+    return 'grand-parent / petit-enfant'
+  }
+  return null
 }
 
 function SelectEspece({ value, onChange, tous }) {
@@ -141,7 +189,8 @@ function PorteeFiche({ id, onRetour }) {
       const p = await db.portees.get(id)
       if (!p) return false
       const mere = await db.objects.get(p.mereId)
-      return { p, mere }
+      const pere = p.pereId ? await db.objects.get(p.pereId) : null
+      return { p, mere, pere }
     },
     [id],
     null
@@ -160,7 +209,7 @@ function PorteeFiche({ id, onRetour }) {
     )
   }
 
-  const { p, mere } = donnees
+  const { p, mere, pere } = donnees
   const { morts, vivants, taux } = statsPortee(p)
 
   async function ajouterDeces(e) {
@@ -196,6 +245,7 @@ function PorteeFiche({ id, onRetour }) {
   const texteQr = [
     `Portée : ${p.nom}`,
     `Mère : ${mere?.nom || '?'}${mere?.type ? ` (${mere.type})` : ''}`,
+    ...(pere ? [`Père : ${pere.nom}`] : []),
     `Naissance : ${formatJour(p.dateNaissance)}`,
     `Nés : ${p.nes}`,
     `Décès : ${morts}`,
@@ -219,8 +269,14 @@ function PorteeFiche({ id, onRetour }) {
       <h1 style={{ marginTop: 12 }}>{p.nom}</h1>
       <p>
         Portée de <strong>{mere?.nom || '?'}</strong>
-        {mere?.type && ` (${mere.type})`} – née le{' '}
-        {formatJour(p.dateNaissance)}
+        {mere?.type && ` (${mere.type})`}
+        {pere && (
+          <>
+            {' '}
+            – père : <strong>{pere.nom}</strong>
+          </>
+        )}{' '}
+        – née le {formatJour(p.dateNaissance)}
       </p>
 
       <div
@@ -324,9 +380,11 @@ function Fiche({ id, onRetour, onOpenPortee, miseBasInit }) {
   const [poids, setPoids] = useState('')
   const [evType, setEvType] = useState('Vaccination')
   const [evDate, setEvDate] = useState('')
+  const [partenaireId, setPartenaireId] = useState('')
   const [miseBasEv, setMiseBasEv] = useState(miseBasInit || null)
   const [nbNes, setNbNes] = useState('')
   const [nomPortee, setNomPortee] = useState('')
+  const [pereChoisi, setPereChoisi] = useState(null)
   const [dateNaiss, setDateNaiss] = useState(
     new Date().toLocaleDateString('en-CA')
   )
@@ -354,6 +412,8 @@ function Fiche({ id, onRetour, onOpenPortee, miseBasInit }) {
     () => db.portees.where('mereId').equals(id).toArray(),
     [id]
   )
+  const tous = useLiveQuery(() => db.objects.toArray(), [])
+  const toutesPortees = useLiveQuery(() => db.portees.toArray(), [])
 
   async function ajouterPoids(e) {
     e.preventDefault()
@@ -375,23 +435,53 @@ function Fiche({ id, onRetour, onOpenPortee, miseBasInit }) {
   async function ajouterEvenement(e) {
     e.preventDefault()
     if (!evDate) return
-    await db.events.add({
-      objectId: id,
-      kind: evType,
-      datePrevue: evDate,
-      statut: 'à faire',
-    })
-    if (evType === 'Saillie' && objet.type === 'Lapin') {
-      const d = new Date(evDate + 'T12:00:00')
-      d.setDate(d.getDate() + 31)
+    const aujourdhui = new Date().toLocaleDateString('en-CA')
+
+    if (evType !== 'Saillie') {
       await db.events.add({
         objectId: id,
-        kind: 'Mise bas prévue',
-        datePrevue: d.toISOString().slice(0, 10),
+        kind: evType,
+        datePrevue: evDate,
         statut: 'à faire',
       })
+      setEvDate('')
+      return
+    }
+
+    if (lienParente) return
+
+    await db.events.add({
+      objectId: id,
+      kind: 'Saillie',
+      datePrevue: evDate,
+      statut: evDate <= aujourdhui ? 'fait' : 'à faire',
+      partenaireId: partenaire ? partenaire.id : null,
+    })
+
+    let femelle = null
+    if (objet.sexe === 'Femelle') femelle = objet
+    else if (partenaire && partenaire.sexe === 'Femelle') femelle = partenaire
+    else if (!objet.sexe || objet.sexe === 'Inconnu') femelle = objet
+
+    const r = REGLES[objet.type]
+    if (femelle && r) {
+      const auto = []
+      if (r.gestation) auto.push({ kind: 'Mise bas prévue', jours: r.gestation })
+      if (r.palpation) auto.push({ kind: 'Palpation', jours: r.palpation })
+      if (r.cycle) {
+        auto.push({ kind: 'Contrôle retour en chaleur', jours: r.cycle })
+      }
+      await db.events.bulkAdd(
+        auto.map((a) => ({
+          objectId: femelle.id,
+          kind: a.kind,
+          datePrevue: ajouterJours(evDate, a.jours),
+          statut: 'à faire',
+        }))
+      )
     }
     setEvDate('')
+    setPartenaireId('')
   }
 
   async function terminerEvenement(evId) {
@@ -418,9 +508,12 @@ function Fiche({ id, onRetour, onOpenPortee, miseBasInit }) {
     e.preventDefault()
     const n = parseInt(nbNes, 10)
     if (isNaN(n) || n < 1) return
+    const valeurPere = pereChoisi ?? (dernierPere ? String(dernierPere) : '')
+    const nom = nomPortee.trim()
     await db.portees.add({
       mereId: id,
-      nom: nomPortee.trim(),
+      pereId: Number(valeurPere) || null,
+      nom,
       dateNaissance: dateNaiss,
       nes: n,
       morts: [],
@@ -429,9 +522,24 @@ function Fiche({ id, onRetour, onOpenPortee, miseBasInit }) {
     if (miseBasEv && miseBasEv.id) {
       await terminerEvenement(miseBasEv.id)
     }
+    const r = REGLES[objet.type]
+    const auto = []
+    if (r?.sevrage) auto.push({ kind: `Sevrage prévu – ${nom}`, jours: r.sevrage })
+    if (r?.remise) auto.push({ kind: 'Saillie conseillée', jours: r.remise })
+    if (auto.length > 0) {
+      await db.events.bulkAdd(
+        auto.map((a) => ({
+          objectId: id,
+          kind: a.kind,
+          datePrevue: ajouterJours(dateNaiss, a.jours),
+          statut: 'à faire',
+        }))
+      )
+    }
     setMiseBasEv(null)
     setNbNes('')
     setNomPortee('')
+    setPereChoisi(null)
   }
 
   const donnees = (pesees || [])
@@ -458,6 +566,56 @@ function Fiche({ id, onRetour, onOpenPortee, miseBasInit }) {
     )
   }
 
+  const liste = tous || []
+  const regles = REGLES[objet.type]
+  const candidats = liste.filter(
+    (o) =>
+      o.id !== id &&
+      o.type === objet.type &&
+      o.sexe &&
+      o.sexe !== 'Inconnu' &&
+      o.sexe !== objet.sexe
+  )
+  const partenaire = candidats.find((o) => String(o.id) === partenaireId)
+  const lienParente =
+    evType === 'Saillie' && partenaire
+      ? relation(objet, partenaire, liste)
+      : null
+  const peres = liste.filter(
+    (o) => o.type === objet.type && o.sexe === 'Mâle' && o.id !== id
+  )
+  const dernierPere = [...(evenements || [])]
+    .filter((ev) => ev.kind === 'Saillie' && ev.partenaireId)
+    .sort((a, b) => b.datePrevue.localeCompare(a.datePrevue))[0]?.partenaireId
+  const nomDe = (i) => liste.find((o) => o.id === i)?.nom || '?'
+
+  const mere = liste.find((o) => o.id === objet.mereId)
+  const pere = liste.find((o) => o.id === objet.pereId)
+  const porteeOrigine = (toutesPortees || []).find(
+    (p) => p.id === objet.porteeId
+  )
+  const lignesParents = [
+    mere && `Mère : ${mere.nom}`,
+    pere && `Père : ${pere.nom}`,
+    porteeOrigine && `Portée : ${porteeOrigine.nom}`,
+  ].filter(Boolean)
+
+  const dernierePortee = [...(portees || [])].sort((a, b) =>
+    b.dateNaissance.localeCompare(a.dateNaissance)
+  )[0]
+  let suggestion = null
+  if (regles?.remise && dernierePortee) {
+    suggestion = {
+      date: ajouterJours(dernierePortee.dateNaissance, regles.remise),
+      raison: `${regles.remise} jours après la dernière mise bas`,
+    }
+  } else if (regles?.ageMin && objet.naissance) {
+    suggestion = {
+      date: ajouterJours(objet.naissance, regles.ageMin),
+      raison: `à partir de ${regles.ageMin} jours d'âge`,
+    }
+  }
+
   const lienQr = `${window.location.origin}/#animal-${id}`
 
   return (
@@ -472,6 +630,11 @@ function Fiche({ id, onRetour, onOpenPortee, miseBasInit }) {
         {objet.categorie && ` – ${objet.categorie}`}
         {objet.naissance && ` – né(e) le ${formatJour(objet.naissance)}`}
       </p>
+      {lignesParents.length > 0 && (
+        <p>
+          <small>{lignesParents.join(' – ')}</small>
+        </p>
+      )}
 
       {miseBasEv && (
         <form
@@ -502,6 +665,17 @@ function Fiche({ id, onRetour, onOpenPortee, miseBasInit }) {
             value={nomPortee}
             onChange={(e) => setNomPortee(e.target.value)}
           />
+          <select
+            value={pereChoisi ?? (dernierPere ? String(dernierPere) : '')}
+            onChange={(e) => setPereChoisi(e.target.value)}
+          >
+            <option value="">Père (non renseigné)</option>
+            {peres.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.nom}
+              </option>
+            ))}
+          </select>
           <label style={{ display: 'block', margin: '4px 0' }}>
             Date de naissance{' '}
             <input
@@ -570,19 +744,63 @@ function Fiche({ id, onRetour, onOpenPortee, miseBasInit }) {
             <option key={t}>{t}</option>
           ))}
         </select>
+        {evType === 'Saillie' && (
+          <select
+            value={partenaireId}
+            onChange={(e) => setPartenaireId(e.target.value)}
+          >
+            <option value="">Partenaire (non renseigné)</option>
+            {candidats.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.nom} ({o.sexe})
+              </option>
+            ))}
+          </select>
+        )}
         <input
           type="date"
           value={evDate}
           onChange={(e) => setEvDate(e.target.value)}
         />
-        <button type="submit">Ajouter</button>
+        <button type="submit" disabled={!!lienParente}>
+          Ajouter
+        </button>
       </form>
+
+      {evType === 'Saillie' && objet.type === 'Lapin' && (
+        <p>
+          <small>
+            La lapine n'a pas de chaleurs à date fixe : avant la saillie,
+            vérifie sa réceptivité (vulve rouge ou rose, calme face au mâle).
+          </small>
+        </p>
+      )}
+      {evType === 'Saillie' && suggestion && objet.sexe !== 'Mâle' && (
+        <p>
+          💡 Date proposée pour la prochaine saillie :{' '}
+          <strong>{formatJour(suggestion.date)}</strong> ({suggestion.raison}){' '}
+          <button
+            type="button"
+            className="btn-secondaire"
+            onClick={() => setEvDate(suggestion.date)}
+          >
+            Utiliser
+          </button>
+        </p>
+      )}
+      {lienParente && (
+        <p style={{ color: '#b91c1c' }}>
+          ⛔ Accouplement déconseillé : {partenaire.nom} est {lienParente} de{' '}
+          {objet.nom}.
+        </p>
+      )}
 
       <ul>
         {evenements?.map((ev) => (
           <li key={ev.id} className="ligne">
             <span>
-              {formatJour(ev.datePrevue)} : <strong>{ev.kind}</strong> (
+              {formatJour(ev.datePrevue)} : <strong>{ev.kind}</strong>
+              {ev.partenaireId && ` avec ${nomDe(ev.partenaireId)}`} (
               {ev.statut})
             </span>
             <span>
@@ -646,6 +864,9 @@ export default function App() {
   const [sexe, setSexe] = useState('Inconnu')
   const [naissance, setNaissance] = useState('')
   const [categorie, setCategorie] = useState('')
+  const [mereSel, setMereSel] = useState('')
+  const [pereSel, setPereSel] = useState('')
+  const [porteeOrig, setPorteeOrig] = useState('')
   const [vue, setVue] = useState('accueil')
   const [porteeSel, setPorteeSel] = useState(null)
   const [miseBasInit, setMiseBasInit] = useState(null)
@@ -670,7 +891,15 @@ export default function App() {
     window.scrollTo(0, 0)
   }
 
+  function changerType(valeur) {
+    setType(valeur)
+    setMereSel('')
+    setPereSel('')
+    setPorteeOrig('')
+  }
+
   const objets = useLiveQuery(() => db.objects.toArray(), [])
+  const toutesPortees = useLiveQuery(() => db.portees.toArray(), [])
 
   const aujourdhui = new Date().toLocaleDateString('en-CA')
 
@@ -726,21 +955,45 @@ export default function App() {
     return res
   }, [])
 
+  const liste = objets || []
+  const meres = liste.filter((o) => o.type === type && o.sexe === 'Femelle')
+  const peresListe = liste.filter((o) => o.type === type && o.sexe === 'Mâle')
+  const porteesType = (toutesPortees || []).filter(
+    (p) => liste.find((o) => o.id === p.mereId)?.type === type
+  )
+
   async function ajouter(e) {
     e.preventDefault()
     if (!nom.trim()) return
+    let mereId = Number(mereSel) || null
+    let pereId = Number(pereSel) || null
+    let porteeId = null
+    if (porteeOrig) {
+      const p = (toutesPortees || []).find((x) => String(x.id) === porteeOrig)
+      if (p) {
+        mereId = p.mereId
+        pereId = p.pereId ?? null
+        porteeId = p.id
+      }
+    }
     await db.objects.add({
       nom: nom.trim(),
       type,
       sexe,
       naissance: naissance || null,
       categorie: categorie.trim(),
+      mereId,
+      pereId,
+      porteeId,
       creeLe: new Date().toISOString(),
     })
     setNom('')
     setCategorie('')
     setNaissance('')
     setSexe('Inconnu')
+    setMereSel('')
+    setPereSel('')
+    setPorteeOrig('')
   }
 
   async function supprimer(id) {
@@ -823,7 +1076,7 @@ export default function App() {
               value={nom}
               onChange={(e) => setNom(e.target.value)}
             />
-            <SelectEspece value={type} onChange={setType} />
+            <SelectEspece value={type} onChange={changerType} />
             <select value={sexe} onChange={(e) => setSexe(e.target.value)}>
               {SEXES.map((s) => (
                 <option key={s}>{s}</option>
@@ -842,7 +1095,47 @@ export default function App() {
                 onChange={(e) => setNaissance(e.target.value)}
               />
             </label>
-            <button type="submit">Ajouter</button>
+            <p style={{ margin: '8px 0 0' }}>
+              <small>Origine (facultatif)</small>
+            </p>
+            <select
+              value={porteeOrig}
+              onChange={(e) => setPorteeOrig(e.target.value)}
+            >
+              <option value="">Portée d'origine</option>
+              {porteesType.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nom} (mère : {liste.find((o) => o.id === p.mereId)?.nom})
+                </option>
+              ))}
+            </select>
+            <select
+              value={mereSel}
+              onChange={(e) => setMereSel(e.target.value)}
+              disabled={!!porteeOrig}
+            >
+              <option value="">Mère</option>
+              {meres.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.nom}
+                </option>
+              ))}
+            </select>
+            <select
+              value={pereSel}
+              onChange={(e) => setPereSel(e.target.value)}
+              disabled={!!porteeOrig}
+            >
+              <option value="">Père</option>
+              {peresListe.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.nom}
+                </option>
+              ))}
+            </select>
+            <div>
+              <button type="submit">Ajouter</button>
+            </div>
           </form>
 
           <h2>Liste</h2>
