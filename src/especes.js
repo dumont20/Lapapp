@@ -1,3 +1,5 @@
+export const PREFIXE = 'GRA'
+
 export const GROUPES = {
   'Petit élevage': ['Lapin', 'Aulacode', 'Cobaye'],
   Volailles: ['Poule', 'Canard', 'Pintade', 'Dinde', 'Oie', 'Pigeon', 'Caille'],
@@ -7,6 +9,32 @@ export const GROUPES = {
 }
 
 export const SEXES = ['Inconnu', 'Femelle', 'Mâle']
+
+export const CODES = {
+  Lapin: 'LAP',
+  Aulacode: 'AUL',
+  Cobaye: 'COB',
+  Poule: 'POU',
+  Canard: 'CAN',
+  Pintade: 'PIN',
+  Dinde: 'DIN',
+  Oie: 'OIE',
+  Pigeon: 'PIG',
+  Caille: 'CAI',
+  Chèvre: 'CHE',
+  Mouton: 'MOU',
+  Porc: 'POR',
+  Bovin: 'BOV',
+  Âne: 'ANE',
+  Cheval: 'CHV',
+  Chien: 'CHI',
+  Chat: 'CHA',
+  Autre: 'AUT',
+}
+
+export function codeEspece(type) {
+  return CODES[type] || 'AUT'
+}
 
 // Règles générales INDICATIVES, en jours. À faire confirmer par un
 // vétérinaire ou un technicien. Tu peux changer les nombres ci-dessous.
