@@ -25,8 +25,11 @@ export default function App() {
   const [vue, setVue] = useState('accueil')
   const [menuOuvert, setMenuOuvert] = useState(false)
   const [reglages, setReglages] = useState(lireReglages)
-  const [porteeSel, setPorteeSel] = useState(null)
   const [miseBasInit, setMiseBasInit] = useState(null)
+  const [porteeSel, setPorteeSel] = useState(() => {
+    const m = window.location.hash.match(/^#portee-(\d+)$/)
+    return m ? Number(m[1]) : null
+  })
   const [selection, setSelection] = useState(() => {
     const m = window.location.hash.match(/^#animal-(\d+)$/)
     return m ? Number(m[1]) : null
@@ -78,7 +81,17 @@ export default function App() {
 
   function ouvrirPortee(id) {
     setPorteeSel(id)
+    window.history.replaceState(null, '', '#portee-' + id)
     window.scrollTo(0, 0)
+  }
+
+  function fermerPortee() {
+    setPorteeSel(null)
+    window.history.replaceState(
+      null,
+      '',
+      selection ? '#animal-' + selection : window.location.pathname
+    )
   }
 
   const objets = useLiveQuery(() => db.objects.toArray(), [])
@@ -172,7 +185,7 @@ export default function App() {
       )}
 
       {porteeSel ? (
-        <PorteeFiche id={porteeSel} onRetour={() => setPorteeSel(null)} />
+        <PorteeFiche id={porteeSel} onRetour={fermerPortee} />
       ) : selection ? (
         <Fiche
           id={selection}

@@ -294,7 +294,28 @@ export default function Fiche({ id, onRetour, onOpenPortee, miseBasInit }) {
     }
   }
 
-  const lienQr = `${window.location.origin}/#animal-${id}`
+    const lienQr = `${window.location.origin}/#animal-${id}`
+
+  const dernierePesee = pesees?.[0]
+  const texteQr = [
+    `Matricule : ${objet.matricule || '-'}`,
+    objet.nom && `Nom : ${objet.nom}`,
+    `Espèce : ${objet.type}`,
+    objet.sexe && objet.sexe !== 'Inconnu' && `Sexe : ${objet.sexe}`,
+    objet.race && `Race : ${objet.race}`,
+    objet.couleur && `Couleur : ${objet.couleur}`,
+    objet.boucle && `Boucle/tatouage : ${objet.boucle}`,
+    objet.naissance && `Naissance : ${formatJour(objet.naissance)}`,
+    objet.lignee && `Lignée : ${objet.lignee}`,
+    mere && `Mère : ${libelle(mere)}`,
+    pere && `Père : ${libelle(pere)}`,
+    dernierePesee &&
+      `Dernier poids : ${dernierePesee.valeurNum} kg (${new Date(
+        dernierePesee.recordedAt
+      ).toLocaleDateString('fr-FR')})`,
+  ]
+    .filter(Boolean)
+    .join('\n')
 
   return (
     <div>
@@ -525,16 +546,41 @@ export default function Fiche({ id, onRetour, onOpenPortee, miseBasInit }) {
         ＋ Nouvelle portée
       </button>
 
-      <h2>QR code</h2>
+            <h2>QR codes</h2>
       <div className="zone-qr">
-        <QRCodeSVG value={lienQr} size={160} />
-        <p>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 16,
+            justifyContent: 'center',
+          }}
+        >
+            
+          <div style={{ textAlign: 'center' }}></div>
+            <QRCodeSVG value={lienQr} size={140} />
+            <p>
+              <small>
+                <strong>QR 1 – Lien</strong>
+                <br />
+                Pour qui a accès à l'appli
+              </small>
+            </p>
+          </div>
+          <div style={{ textAlign: 'center' }}>
+            <QRCodeSVG value={texteQr} size={140} />
+            <p>
+              <small>
+                <strong>QR 2 – Informations</strong>
+                <br />
+                Lisible par tous
+              </small>
+            </p>
+          </div>
+        </div>
+        <p style={{ textAlign: 'center' }}>
           <strong>{libelle(objet)}</strong> – {objet.type}
         </p>
       </div>
-      <button className="btn-secondaire" onClick={() => window.print()}>
-        Imprimer l'étiquette
-      </button>
-    </div>
-  )
+  );
 }
